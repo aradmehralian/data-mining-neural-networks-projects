@@ -1,0 +1,260 @@
+% ======================================================================
+% Review markers (Assignment 1 draft)
+%   \added{...} / addedblock : content Claude added beyond the notebook answers (blue)
+%   \corrected{...}          : a statement Claude corrected (orange)
+% To remove the colouring once reviewed, replace the three definitions below with:
+%   \newcommand{\added}[1]{#1} \newcommand{\corrected}[1]{#1} \newenvironment{addedblock}{}{}
+% ======================================================================
+\providecommand{\added}[1]{\textcolor{blue}{#1}}
+\providecommand{\corrected}[1]{\textcolor{orange!85!black}{#1}}
+\makeatletter\@ifundefined{addedblock}{\newenvironment{addedblock}{\color{blue}}{}}{}\makeatother
+
+\section{Assignment 1: Training Algorithms and Generalization}
+
+Throughout, MSE denotes $\frac{1}{N}\sum_i(\hat y_i-y_i)^2$, the loss of Keras and PyTorch. All runs use seed 7, and runs that are compared start from the same initial weights.
+
+% ----------------------------------------------------------------------
+\subsection{The perceptron and beyond}
+
+\textbf{1. Linear regression with a perceptron.}
+A perceptron computes $\hat y=\varphi\big(\sum_{j=1}^d w_jx_j+\beta\big)$. With the identity activation $\varphi(t)=t$ this is exactly the linear regression model, and training it on the MSE minimises the same sum of squared errors, so the weights and bias converge to the regression coefficients and intercept \added{(found by gradient descent instead of the closed-form normal equations)}. The activation function decides which model the perceptron is: \added{the identity gives linear regression, a sigmoid gives logistic regression and a step function the classic perceptron classifier. Non-linear activations only become powerful once neurons are stacked in hidden layers.}
+
+\textbf{2. The dataset $y=-\sin(0.8x)$.}
+We take 50 equally spaced points on $[0,3]$ (red curve in Fig.~\ref{fig:a1-perceptron}a). On this interval the curve goes down and up again like a parabola, so a straight line cannot follow it: the best line (teal) misses the ends and the bottom, and its training MSE never drops below $0.036$. The linear model \textbf{underfits}: it is too simple, so the error is high even on the training data. Terms such as $x^2$ or hidden neurons remove this bias, but too many of them would make the model \textbf{overfit}, following the training points instead of the function.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.245\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_fit.png}\\[-3pt]{\footnotesize (a) fitted models}\end{minipage}\hfill
+\begin{minipage}{0.245\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_lr0p002.png}\\[-3pt]{\footnotesize (b) loss, $\eta=0.002$}\end{minipage}\hfill
+\begin{minipage}{0.245\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_lr0p8.png}\\[-3pt]{\footnotesize (c) loss, $\eta=0.8$}\end{minipage}\hfill
+\begin{minipage}{0.245\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_2l_bs25.png}\\[-3pt]{\footnotesize (d) hidden layer, batch 25}\end{minipage}
+\caption{(a) True function, perceptron ($\eta=0.2$) and one-hidden-layer network. (b, c) Perceptron loss for a too small and a too large learning rate. (d) Loss of the network (10 sigmoid neurons, Adam, $\eta=0.1$).}
+\label{fig:a1-perceptron}
+\end{figure}
+
+\textbf{3. Learning rate.}
+We train with full-batch gradient descent and reset the weights for every run. With $\eta=0.2$ the loss reaches its minimum ($0.0357$) in about 10 epochs, with $\eta=0.02$ (10 times smaller steps) in about 25 epochs, and with $\eta=0.002$ even 200 epochs only bring it to $0.067$ (Fig.~\ref{fig:a1-perceptron}b). If the learning rate is too high ($\eta=0.8$), every step overshoots the minimum and lands on the other side with a larger error: the weights oscillate with growing amplitude and the loss explodes to $5\times10^{35}$ and then \texttt{inf} (Fig.~\ref{fig:a1-perceptron}c). \added{For a quadratic loss, as here, gradient descent is stable only if $\eta<2/\lambda_{\max}$, with $\lambda_{\max}$ the largest curvature of the loss; $0.8$ is above this limit and $0.2$ below it.}
+
+\textbf{4. One hidden layer, batch size 25.}
+Ten sigmoid hidden neurons fit the curve almost perfectly (Fig.~\ref{fig:a1-perceptron}a), but an epoch does \textbf{not} always lower the loss (spikes in Fig.~\ref{fig:a1-perceptron}d). With batches of 25, an epoch makes two updates, each on half the data. Each step lowers the loss of its own batch, but its gradient can point away from the full-data gradient, so it can raise the loss of the other batch and of the whole set. The large learning rate ($\eta=0.1$) adds overshooting: \added{even with the full batch (size 50) the loss still oscillates in the first epochs, while $\eta=0.01$ gives a much smoother curve.}
+
+% ----------------------------------------------------------------------
+\subsection{Backpropagation in feedforward multi-layer networks}
+
+\begin{addedblock}
+\textit{(Not in the notebook; written in full by Claude.)}
+Let $z_k$ and $h_k=\sigma(z_k)$ be the input and output of hidden neuron $k$. From Fig.~1.1 of the assignment,
+\[
+z_1=0.4+0.2x_1-1.2x_2,\qquad z_2=0.7-0.7x_1-0.7x_2,\qquad \hat y=v_0+v_1h_1+v_2h_2=0.4-0.5h_1+2.3h_2 .
+\]
+Following the course, we use $E=\frac{1}{2N}\sum_{i=1}^{3}(\hat y_i-y_i)^2$, i.e.\ half the MSE, which only halves every gradient. With $e_i=\hat y_i-y_i$, the chain rule gives for each point
+\[
+\delta_i=\frac{\partial E}{\partial\hat y_i}=\frac{e_i}{N},\qquad
+\frac{\partial E}{\partial z_{k,i}}=\delta_i\,v_k\,\sigma'(z_{k,i})=\delta_i\,v_k\,h_{k,i}(1-h_{k,i}),
+\]
+and each weight's gradient sums, over the batch, the error at its end times its input:
+$\frac{\partial E}{\partial v_k}=\sum_i\delta_ih_{k,i}$,
+$\frac{\partial E}{\partial v_0}=\sum_i\delta_i$,
+$\frac{\partial E}{\partial w_{kj}}=\sum_i\frac{\partial E}{\partial z_{k,i}}x_{j,i}$,
+$\frac{\partial E}{\partial b_k}=\sum_i\frac{\partial E}{\partial z_{k,i}}$.
+Table~\ref{tab:a1-bp} gives the forward and backward pass and the update $w\leftarrow w-1\cdot\partial E/\partial w$.
+
+\begin{table}[ht]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Backpropagation on the three points (top) and one gradient step with $\eta=1$ (bottom).}
+\label{tab:a1-bp}
+\begin{tabular}{c|ccccc|ccc}
+\toprule
+$(x_1,x_2,y)$ & $z_1$ & $z_2$ & $h_1$ & $h_2$ & $\hat y$ & $\delta=e/3$ & $\partial E/\partial z_1$ & $\partial E/\partial z_2$ \\
+\midrule
+$(1,1,-1)$ & $-0.6$ & $-0.7$ & 0.3543 & 0.3318 & 0.9860 & 0.6620 & $-0.0757$ & 0.3376 \\
+$(0,-2,1)$ & 2.8 & 2.1 & 0.9427 & 0.8909 & 1.9777 & 0.3259 & $-0.0088$ & 0.0729 \\
+$(-1,1,1)$ & $-1.0$ & 0.7 & 0.2689 & 0.6682 & 1.8024 & 0.2675 & $-0.0263$ & 0.1364 \\
+\bottomrule
+\end{tabular}\\[4pt]
+\begin{tabular}{lccccccccc}
+\toprule
+ & $b_1$ & $w_{11}$ & $w_{12}$ & $b_2$ & $w_{21}$ & $w_{22}$ & $v_0$ & $v_1$ & $v_2$ \\
+\midrule
+Old & 0.4 & 0.2 & $-1.2$ & 0.7 & $-0.7$ & $-0.7$ & 0.4 & $-0.5$ & 2.3 \\
+Gradient & $-0.1108$ & $-0.0494$ & $-0.0844$ & 0.5468 & 0.2012 & 0.3283 & 1.2554 & 0.6137 & 0.6887 \\
+\textbf{New} & \textbf{0.5108} & \textbf{0.2494} & $\mathbf{-1.1156}$ & \textbf{0.1532} & $\mathbf{-0.9012}$ & $\mathbf{-1.0283}$ & $\mathbf{-0.8554}$ & $\mathbf{-1.1137}$ & \textbf{1.6113} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Check.} The predictions move from $(0.986,1.978,1.802)$ to $(-1.081,-0.450,-0.372)$ and the loss drops from $E=0.924$ to $0.665$. With the plain MSE (no $\frac12$) all gradients double and a step with $\eta=1$ overshoots: the MSE rises from 1.85 to 9.98, the divergence seen in 1.1.3. A step of $\eta=0.5$ on the plain MSE equals the step above.
+\end{addedblock}
+
+% ----------------------------------------------------------------------
+\subsection{In the wide jungle of the training algorithms}
+
+We fit $f(x,y)$ on a $40\times40$ grid (1600 points) with two ReLU hidden layers (50 neurons unless stated otherwise). Besides the training MSE (noisy targets) we track the \textbf{true MSE} w.r.t.\ the noise-free surface, never seen in training, which shows whether the network learns $f$ or the noise.
+
+\textbf{1. Impact of the noise.}
+We add Gaussian noise with standard deviation $\sigma\in\{0,0.05,0.1,0.2\}$ and train with Adam ($\eta=10^{-3}$, batch 100, 1000 epochs). Noise enters the gradients, so the gradients and loss curves become noisier (Fig.~\ref{fig:a1-noise}). \added{The noise also puts a floor under the training MSE: a network that learned $f$ perfectly still has a training MSE of $\sigma^2$, because it cannot predict the noise. Table~\ref{tab:a1-noise} shows the training MSE stopping near $\sigma^2$ at every level. Going below $\sigma^2$, as for $\sigma=0.2$, means the network starts fitting the noise, the beginning of overfitting.} The true error grows with the noise (0.0002 to 0.0039) and decreases more slowly. Early stopping, regularisation, larger batches (averaging the noise out of the gradient) or a decaying learning rate limit this effect.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[c]{0.56\textwidth}\includegraphics[width=\linewidth]{figures/a1/a1_noise.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.38\textwidth}\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+$\sigma$ & $\sigma^2$ & Train MSE & True MSE \\
+\midrule
+0 & 0 & 0.00023 & 0.00023 \\
+0.05 & 0.0025 & 0.00303 & 0.00103 \\
+0.1 & 0.0100 & 0.01009 & 0.00190 \\
+0.2 & 0.0400 & 0.03436 & 0.00394 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Effect of the noise. Left: training MSE (dashed: $\sigma^2$) and true MSE per epoch. Right: final errors after 1000 epochs.}
+\label{fig:a1-noise}\label{tab:a1-noise}
+\end{figure}
+
+\textbf{2. Vanilla gradient descent vs.\ stochastic and accelerated versions.}
+With $\sigma=0.1$, experiment \textbf{A} changes only the batch size (plain SGD, $\eta=0.05$, 500 epochs; batch 1600 is vanilla GD) and experiment \textbf{B} only the update rule (full batch, $\eta=0.05$, 3000 epochs; Adam with default $\eta=10^{-3}$); see Fig.~\ref{fig:a1-optim} and Table~\ref{tab:a1-optim}.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.4\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_expA.png}\\[-3pt]{\footnotesize (a) Experiment A: batch size}\end{minipage}\hspace{6mm}
+\begin{minipage}{0.4\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_expB.png}\\[-3pt]{\footnotesize (b) Experiment B: update rule (full batch)}\end{minipage}
+\caption{Training MSE (top) and true MSE (bottom) vs.\ epochs (left) and time (right) in each panel, $\sigma=0.1$.}
+\label{fig:a1-optim}
+\end{figure}
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Final results of experiments A and B ($\sigma^2=0.01$).}
+\label{tab:a1-optim}
+\begin{tabular}{llccccc}
+\toprule
+ & Optimiser & Train MSE & True MSE & Updates & Time (s) & ms/epoch \\
+\midrule
+A & Vanilla GD (batch 1600) & 0.0398 & 0.0309 & 500 & 3.0 & 6.1 \\
+A & SGD (batch 160) & 0.0149 & 0.0057 & 5\,000 & 8.4 & 16.7 \\
+A & SGD (batch 16) & 0.0115 & 0.0026 & 50\,000 & 13.3 & 26.6 \\
+\midrule
+B & Vanilla GD & 0.0164 & 0.0073 & 3\,000 & 17.8 & 5.9 \\
+B & Momentum (0.9) & 0.0105 & 0.0018 & 3\,000 & 17.8 & 5.9 \\
+B & Nesterov (0.9) & 0.0120 & 0.0032 & 3\,000 & 18.1 & 6.0 \\
+B & Adam & 0.0097 & 0.0018 & 3\,000 & 18.6 & 6.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textit{Stochastic (A).} After the same number of epochs, smaller batches give a much lower error (true MSE 0.0026 for batch 16 vs.\ 0.031 for vanilla GD). \added{The main reason is that batch 16 makes 100 updates per epoch instead of 1: plotted against the number of updates (notebook figure), the three runs almost overlap, so a mini-batch step makes about as much progress as an exact one at up to 100 times lower cost.} Its noise can also help escape flat regions and poor local minima. The price is a noisier curve and slower epochs (26.6 vs.\ 6.1 ms), yet batch 16 beats vanilla GD at any time (Fig.~\ref{fig:a1-optim}a).
+
+\textit{Accelerated (B).} With the same updates and nearly the same time per epoch, momentum, Nesterov and Adam all beat vanilla GD (true MSE 0.0018--0.0032 vs.\ 0.0073). \added{Momentum averages past gradients: it speeds up along directions where the gradient is consistent and damps the zig-zag across narrow valleys that slows plain GD.} Adam also adapts the step of every weight. Its training MSE ends just below $\sigma^2$ (0.0097), a first sign of fitting the noise, so longer training would need regularisation or early stopping.
+
+\textbf{3. Network size and choice of optimiser.}
+We train networks with 5, 50 and 300 neurons per hidden layer with Adam and SGD with momentum (batch 64, 300 epochs) and with the quasi-Newton method L-BFGS (full batch, 100 epochs); see Fig.~\ref{fig:a1-size}. For the \textbf{small} network L-BFGS is best: with few parameters its curvature estimate is cheap and accurate, so it converges smoothly to half the true error of Adam and SGD, which keep bouncing because of mini-batch noise. As the network \textbf{grows}, L-BFGS gets expensive: 351 vs.\ 31 ms per epoch, and 35 s in total vs.\ 11 s for Adam. \added{It also overfits: on the large network its training MSE falls to 0.0026, far below $\sigma^2$, while its true MSE is lowest after about 5 s and then rises to 0.0074.} Stochastic first-order methods scale better (cost per update set by the batch size, gradient noise as a mild regulariser), so they are the default for large models, while second-order methods suit small ones.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}[c]{0.64\textwidth}\includegraphics[width=\linewidth]{figures/a1/a1_size.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.32\textwidth}\centering\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccc}
+\toprule
+Neurons & Adam & SGD+m & L-BFGS \\
+\midrule
+5 & 0.0108 & 0.0119 & \textbf{0.0052} \\
+  & 4.0 s & 3.4 s & 3.1 s \\
+50 & \textbf{0.0027} & 0.0046 & 0.0028 \\
+  & 5.3 s & 3.9 s & 4.0 s \\
+300 & 0.0037 & \textbf{0.0035} & 0.0074 \\
+  & 10.7 s & 6.5 s & 35.2 s \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Network size vs.\ optimiser ($\sigma=0.1$). Left: true MSE against training time. Right: final true MSE and training time.}
+\label{fig:a1-size}
+\end{figure}
+
+\textbf{4. Epochs vs.\ time; converging fast.}
+An epoch is one pass over the data, but \added{not a fixed amount of work: a full-batch epoch is one update, a batch-16 epoch 100 updates, and an L-BFGS epoch up to 20 iterations with line searches. In our runs the time per epoch varies 4-fold across batch sizes (Table~\ref{tab:a1-optim}) and over 10-fold for L-BFGS across network sizes.} Counting epochs thus favours optimisers with expensive epochs, while wall-clock time measures what we actually pay \added{(batch 16 is far ahead of batch 160 per epoch, much less per second, Fig.~\ref{fig:a1-optim}a)}. Time comparisons must use the same machine and exclude evaluation time, as done here.
+
+Converging fast means reaching parameters where the loss stops decreasing in less time (and fewer epochs). \added{But converging fast to a poor point is useless (in the notebook's first comparison L-BFGS flattens out almost at once, at a training MSE of 0.04), and what really counts is the time to reach a target error on unseen data: on the large network L-BFGS is fastest on the training loss while its true error gets worse. Stochastic methods never settle exactly, so they have converged when the error stops improving on average.}
+
+\textbf{5. Parameters of the CNN.}
+The model has \textbf{34\,826} parameters. A convolution has $(k_h k_w C_{\text{in}}+1)\,C_{\text{out}}$ parameters: $(9\cdot1+1)\cdot32=320$ for the first layer and $(9\cdot32+1)\cdot64=18\,496$ for the second. Pooling, flattening and dropout have none; after two poolings $5\times5\times64=1600$ values remain, so the dense layer has $1600\cdot10+10=16\,010$ parameters, \added{almost half of the total}.
+
+\textbf{6. SGD and Adadelta instead of Adam.}
+All models use 15 epochs and batch 128; SGD and Adadelta were tuned by a 3-fold cross-validated grid search.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{MNIST CNN with three optimisers (test set of 10\,000 images).}
+\label{tab:a1-mnist}
+\begin{tabular}{lllccc}
+\toprule
+Optimiser & Grid & Selected & CV acc. & Test acc. & Test loss \\
+\midrule
+Adam & none & default, $\eta=10^{-3}$ & -- & 0.9915 & 0.0232 \\
+SGD & $\eta\in\{0.001,0.01,0.1\}$, $m\in\{0,0.9\}$ & $\eta=0.1$, $m=0.9$ & 0.9888 & 0.9918 & 0.0266 \\
+Adadelta & $\eta\in\{0.1,0.5,1\}$, $\rho\in\{0.9,0.95\}$ & $\eta=1$, $\rho=0.95$ & 0.9873 & 0.9905 & 0.0253 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+SGD reaches the same accuracy (99.2\%, Table~\ref{tab:a1-mnist}), but only after tuning (large learning rate with momentum), whereas Adam gets there with its defaults because it adapts the step of every weight. Adadelta reaches 99.05\%. Its particularity is that it needs \textbf{no learning rate}: each update is scaled by the ratio of the RMS of past updates to the RMS of past gradients, so the step adapts per weight and has the right units. Keras still multiplies it by a learning rate, which should be 1.0, as our search found; \added{its main hyperparameter is the decay $\rho$ of the running averages.}
+
+% ----------------------------------------------------------------------
+\subsection{A personal regression exercise}
+
+\textbf{1. Data.}
+The five largest digits of the student number are $(8,7,6,4,3)$, so $T_{\text{new}}=(8T_1+7T_2+6T_3+4T_4+3T_5)/28$. We draw 2000 training and 1000 test points without overlap; the model is trained and selected on the training set only, and the test set is used once at the end. Separate sets are needed because the training error is optimistic (a flexible model can fit its own points without fitting the function); the error on unseen points estimates how well the model generalises. Fig.~\ref{fig:a1-personal}a shows the training surface.
+
+\textbf{2. Model selection.}
+Our baseline, predicting the mean, has an MSE equal to the target variance, 0.1666. All networks have a linear output and are trained with Adam (batch 32) on the MSE. We validate with \textbf{$k$-fold cross-validation} on the training set: train on $k-1$ folds, validate on the last one, repeat $k$ times and average. In each fold, early stopping (patience 10, at most 500 epochs) picks the number of epochs. All configurations share the same folds and initial weights. The search has three stages (Table~\ref{tab:a1-selection}): (1) depth and width, (2) activation and learning rate, both with 3 folds, and (3) the best three configurations with 5 folds.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Validation MSE (mean over folds). Left: stage 1 (tanh, $\eta=10^{-2}$). Middle: stage 2 ($3\times15$ neurons). Right: stage 3 (5-fold CV, mean $\pm$ std, mean best epoch).}
+\label{tab:a1-selection}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Layers & 3 & 5 & 10 & 15 \\
+\midrule
+1 & 0.162 & 0.066 & 0.049 & 0.050 \\
+2 & 0.163 & 0.064 & 0.010 & 0.008 \\
+3 & 0.163 & 0.045 & 0.007 & \textbf{0.002} \\
+\bottomrule
+\end{tabular}\hfill
+\begin{tabular}{lcccc}
+\toprule
+$\eta$ & tanh & ReLU & leaky & sigm. \\
+\midrule
+$10^{-3}$ & 0.018 & 0.015 & 0.015 & 0.163 \\
+$10^{-2}$ & \textbf{0.002} & 0.037 & 0.006 & 0.058 \\
+\bottomrule
+\end{tabular}\hfill
+\begin{tabular}{lcc}
+\toprule
+Config. & Val.\ MSE & Ep. \\
+\midrule
+$3\times15$ tanh & \textbf{0.0026 $\pm$ 0.0012} & 85 \\
+$3\times10$ tanh & 0.0040 $\pm$ 0.0025 & 121 \\
+$3\times15$ leaky & 0.0117 $\pm$ 0.0040 & 63 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With 3 neurons per layer the networks are no better than the baseline (MSE $\approx0.16$). The error drops quickly with more neurons and layers; the largest architecture tried, 3 layers of 15 neurons, is best, and for it tanh with $\eta=10^{-2}$ clearly wins. \added{The sigmoid is worst: its gradient is at most 0.25, so gradients shrink through three layers. ReLU with $\eta=10^{-2}$ is also poor, probably because large steps make some neurons ``die'' (output 0 everywhere), which leaky ReLU avoids.} Five-fold CV confirms the choice: \textbf{3 hidden layers of 15 tanh neurons, Adam with $\eta=10^{-2}$}, retrained on all 2000 training points for 85 epochs (the mean best epoch), with a final training MSE of 0.00192.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.18\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_train_surface.png}\\[-3pt]{\footnotesize (a) training set}\end{minipage}\hspace{2mm}
+\begin{minipage}{0.58\textwidth}\centering\includegraphics[width=\linewidth]{figures/a1/a1_test_surface.png}\\[-3pt]{\footnotesize (b) test set: true surface, network output, squared error}\end{minipage}
+\caption{Personal dataset. \added{(a) is re-plotted from the 2000 training points only.}}
+\label{fig:a1-personal}
+\end{figure}
+
+\textbf{3. Test performance.}
+The final \textbf{test MSE is 0.00446}, 37 times lower than the mean baseline. The output is visually almost identical to the true test surface (Fig.~\ref{fig:a1-personal}b); the largest errors are at the edges and corners, which have fewer neighbouring training points. \corrected{The test MSE is about twice the training MSE (0.00192) and a bit above the CV estimate (0.0026). Such a small gap is expected, and both errors are tiny next to the data variance (0.17), so the model generalises well and does not overfit much.} We cannot train further because the test set must remain an unbiased estimate of the error on new data: \added{retraining after seeing the test error would make it part of model selection, and optimistic. Also, CV showed that training beyond about 85 epochs no longer improves the validation error.}
+
+\textbf{4. Regularisation.}
+We used \textbf{early stopping} (patience 10, restoring the best epoch) and took the final number of epochs from cross-validation; the small network also limits overfitting. Alternatives are \textbf{L2 weight decay} (smoother function), \textbf{input noise injection}, \textbf{dropout} or Bayesian regularisation; the first two suit this smooth, noise-free task best. As all errors are of the same order, stronger regularisation would mainly add bias.

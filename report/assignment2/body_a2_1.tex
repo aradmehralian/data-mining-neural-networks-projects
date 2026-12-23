@@ -1,0 +1,85 @@
+% ======================================================================
+\clearpage
+\setlength{\intextsep}{6pt plus 2pt minus 2pt} % less white space around figures, to stay within 6 pages
+\section{Assignment 2: Time Series, Classification and Visualization}
+
+% ----------------------------------------------------------------------
+\subsection{Time-series prediction}
+
+We use the monthly temperatures of New York and Amsterdam. A NAR model needs consecutive months, so we keep only the data after the last missing value: 1781--2013 for New York (2793 months) and 1752--2013 for Amsterdam (3131 months). Each series is split in time order into 64\% training, 16\% validation and 20\% test data (Fig.~\ref{fig:a2-data}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a2/a2_data.png}
+\caption{Monthly temperature (thin) and 12-month rolling mean (thick) from 1840 onwards.}
+\label{fig:a2-data}
+\end{figure}
+
+1. A NAR model predicts the next month from the previous $p$ months (the lags), \added{$\hat y_{t+1}=f(y_t,\dots,y_{t-p+1})$}. Here $f$ is an MLP trained on the standardized series. The validation forecast is recursive: every prediction is fed back as an input, for about 40 years. Small errors can grow, so the MSE of a configuration depends a lot on its initial weights. We therefore train every configuration with 10 seeds and compare the mean MSE. Our reference is climatology: the average of each calendar month in the training set.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.51\textwidth}\includegraphics[width=\linewidth]{figures/a2/a2_lags.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.47\textwidth}\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{New York} & \multicolumn{2}{c}{Amsterdam} \\
+Model & lags & MSE & lags & MSE \\
+\midrule
+Climatology & -- & 3.34 & -- & 3.13 \\
+Baseline MLP & 24 & 4.64 $\pm$ 1.38 & 19 & 4.45 $\pm$ 1.06 \\
+\textbf{Tuned MLP} & 27 & \textbf{3.34 $\pm$ 0.04} & 21 & \textbf{3.24 $\pm$ 0.12} \\
+Ridge & 240 & 3.38 & 60 & 3.29 \\
+SVR (RBF) & 27 & 3.37 & 27 & 3.14 \\
+Random forest & 27 & 3.35 $\pm$ 0.04 & 36 & 3.13 $\pm$ 0.03 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Plot: validation MSE of the baseline MLP (50 ReLU neurons, Adam) over 10 seeds (circles: selected lags). Table: validation MSE of all models (mean $\pm$ std over 10 seeds).}
+\label{fig:a2-lags}\label{tab:a2-val}
+\end{figure}
+
+We tune in three steps. First, the lags with a baseline network (Fig.~\ref{fig:a2-lags}): with only a few lags the forecast fails, and the lowest mean is at 24 lags for New York and 19 for Amsterdam. Second, a grid over the hidden layers, activation and optimizer (Fig.~\ref{fig:a2-grid}): the logistic activation is the best choice for both cities and works best with L-BFGS or Adam. \added{A likely reason is that logistic neurons are bounded and change slowly, so the fed-back errors stay small, while ReLU outputs can keep growing.} SGD is often much worse, as its learning rate was not tuned. Third, the lags again for the three best networks.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a2/a2_grid.png}
+\caption{Mean validation MSE over 10 seeds for each network (bold: lowest).}
+\label{fig:a2-grid}
+\end{figure}
+
+The selected models are 27 lags with 100 hidden neurons for New York and 21 lags with two hidden layers of 50 neurons for Amsterdam, both logistic with L-BFGS. Tuning makes the forecast better and much more reliable (New York: from $4.64\pm1.38$ to $3.34\pm0.04$). The best configurations are very close, so the exact lags and layers matter less than the activation and optimizer.
+
+However, the MLP only reaches about the level of climatology, and ridge, SVR and random forest do not clearly beat it either (Fig.~\ref{tab:a2-val}). So the regression method is not what limits the forecast: the models learn the yearly cycle, but after the first months they only see their own predictions, so they cannot know if a month far ahead will be warmer or colder than normal.
+
+2. We retrain the selected models on the training and validation data and forecast the test set in two ways: recursively over the whole period, and one step ahead, where the same model gets the real previous months as inputs (Fig.~\ref{fig:a2-test}). These are different tasks: the second uses real test data.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.52\textwidth}\includegraphics[width=\linewidth]{figures/a2/a2_test.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.46\textwidth}\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Forecast & MSE & Bias & \added{MSE $-$ bias$^2$} \\
+\midrule
+\multicolumn{4}{l}{\textit{New York}} \\
+Climatology & 3.61 & $-0.93$ & \added{2.76} \\
+MLP, recursive & 4.00 & $-0.91$ & \added{3.17} \\
+MLP, one step ahead & \textbf{2.85} & $-0.28$ & \added{2.77} \\
+\midrule
+\multicolumn{4}{l}{\textit{Amsterdam}} \\
+Climatology & \textbf{3.46} & $-0.67$ & \added{3.01} \\
+MLP, recursive & 3.73 & $-0.73$ & \added{3.20} \\
+MLP, one step ahead & 3.51 & $-0.42$ & \added{3.33} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Plot: forecasts for the first five years of the test set. Table: whole test set (seed 0); bias = mean of prediction $-$ real temperature in °C (negative: too cold).}
+\label{fig:a2-test}\label{tab:a2-test}
+\end{figure}
+
+The recursive forecast follows the yearly cycle well, but is worse than climatology for both cities (over 10 seeds: $3.88\pm0.18$ and $3.85\pm0.15$). It is 0.7 to 0.9 degrees too cold: the test period is warmer than the years before it, and a model that only sees its own predictions never notices the warming.
+
+One step ahead, the real inputs show the warmer level and the bias becomes smaller. For New York the model now clearly beats climatology. \added{This gain comes entirely from the smaller bias: without it both have the same error (2.77 and 2.76), so the model still cannot predict unusually warm or cold months.} For Amsterdam it only equals climatology, because the predictions also react to the random variation of the last months, which cancels the gain.
+
+To improve the NAR, we could (not tested) handle the trend by predicting the difference with the same month of the previous year; add the year, the month or the CO$_2$ concentration as inputs; retrain regularly and forecast a shorter period, \added{or use one model per horizon (direct forecasting), so that errors are not fed back}; average several seeds; and select the model with expanding-window cross-validation instead of one validation period.

@@ -10,6 +10,7 @@ dependencies = [
     "keras-core>=0.1.7",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
+    "openml>=0.15.2",
     "pandas>=3.0.6",
     "scikeras>=0.13.0",
     "scikit-learn>=1.9.1",

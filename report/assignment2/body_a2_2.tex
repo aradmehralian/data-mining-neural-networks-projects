@@ -1,0 +1,144 @@
+
+% ----------------------------------------------------------------------
+\subsection{Classification and automatic relevance determination}
+
+For both datasets we keep 20\% of the data as a test set, used only once at the end. The hyper-parameters are chosen on the validation accuracy in three steps: the epochs per optimizer for a baseline MLP (50 ReLU neurons, Adam, 200 epochs), a grid over the hidden layers, activation and optimizer (63 configurations), and the epochs and L2 penalty $\alpha$ for the three best networks. The datasets are small, so every configuration is trained with 10 seeds, each with another training/validation split and other initial weights. All inputs are standardized.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a2/a2_epochs.png}
+\caption{Mean validation accuracy of the baseline network for each optimizer (10 seeds).}
+\label{fig:a2-epochs}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Classification results. Recall 0/1: part of the bad/good signals (Ionosphere) or of the people without/with diabetes that is found (test set, seed 0, as for the AUC).}
+\label{tab:a2-class}
+\begin{tabular}{llccccc}
+\toprule
+ & Model & Validation acc. & Test (seed 0) & Test (10 seeds) & Recall 0/1 & ROC AUC \\
+\midrule
+Ionosphere & Logistic regression & 0.880 $\pm$ 0.036 & 0.887 & 0.887 & 0.72 / 0.98 & 0.934 \\
+ & Baseline MLP & 0.927 $\pm$ 0.041 & \textbf{0.915} & 0.918 $\pm$ 0.014 & 0.80 / 0.98 & 0.970 \\
+ & \textbf{Tuned MLP} & \textbf{0.938 $\pm$ 0.033} & \textbf{0.915} & \textbf{0.932 $\pm$ 0.008} & 0.80 / 0.98 & \textbf{0.977} \\
+\midrule
+Diabetes & Logistic regression & 0.756 $\pm$ 0.033 & \textbf{0.760} & \textbf{0.760} & 0.91 / 0.48 & 0.830 \\
+ & Baseline MLP & 0.750 $\pm$ 0.028 & 0.734 & 0.748 $\pm$ 0.009 & 0.88 / 0.46 & \textbf{0.836} \\
+ & \textbf{Tuned MLP} & \textbf{0.767 $\pm$ 0.025} & 0.753 & 0.755 $\pm$ 0.010 & 0.89 / 0.50 & 0.824 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+1. Ionosphere has 351 radar signals with 33 useful inputs. L-BFGS is already good after 5 iterations, Adam needs about 200 epochs, and SGD depends on the learning rate: about 25 epochs with $\eta=0.1$, but still improving after 1000 with $\eta=0.001$ (Fig.~\ref{fig:a2-epochs}). In the end all reach about 0.92--0.93. The activation matters most: the 10 best networks of the grid all use ReLU. A wider layer helps a little and a second layer does not. The selected network has 100 ReLU neurons, trained with SGD ($\eta=0.1$, 25 epochs, $\alpha=10^{-4}$).
+
+On the test set the MLP beats logistic regression (Table~\ref{tab:a2-class}), so the classes are not completely linearly separable. Tuning adds little: only over 10 seeds is the accuracy slightly higher and more stable, and with 71 test samples such small differences are not certain. Most mistakes are bad signals predicted as good (5 of 25, against 1 of 46 the other way).
+
+2. Diabetes has 768 people and 8 inputs. Impossible zeros, such as a BMI of 0, are treated as missing and replaced with the training median (49\% of \texttt{Insulin} and 30\% of \texttt{SkinThickness}). This dataset is much easier to overfit: the accuracy first rises and then falls, earlier for faster optimizers (L-BFGS drops from 0.76 after 5 iterations to 0.68 after 100). The selected network is small: 10 tanh neurons with Adam (200 epochs, $\alpha=10^{-4}$).
+
+The tuned MLP is better than always predicting ``no diabetes'' (0.65), but not better than logistic regression. \added{The difference (0.007) is far below the standard error of the test accuracy, about 0.035 for 154 samples.} This suggests that the limit is the data and not the network. The accuracy also hides that only half of the people with diabetes are found (27 of 54), as the other class is larger. A lower decision threshold finds more, but gives more false alarms.
+
+3. The toy example has 100 samples and 100 inputs, of which only 10 are relevant. ARD gives weights close to the true ones (Fig.~\ref{fig:a2-toy}): 71 weights are exactly 0, the other irrelevant ones are at most 0.04, and it only misses the relevant input with the smallest weight ($-0.06$). OLS gives every input a weight, some irrelevant ones a larger weight than the relevant ones. It fits the training data perfectly but is useless on new data.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.56\textwidth}\includegraphics[width=\linewidth]{figures/a2/a2_ard_toy.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.42\textwidth}\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+ & ARD & OLS \\
+\midrule
+Weights equal to 0 (true: 90) & 71 & 0 \\
+MSE of the weights & 0.0002 & 0.0816 \\
+Training MSE & 0.010 & 0.000 \\
+Test MSE & \textbf{0.039} & 8.42 \\
+\midrule
+\multicolumn{3}{l}{\textit{Test MSE with new training sets}} \\
+100 samples & 0.036 & 2.820 \\
+2000 samples & 0.022 & 0.022 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Toy example: estimated weights (plot) and errors (table; the noise variance is 0.02).}
+\label{fig:a2-toy}
+\end{figure}
+
+The weights differ because OLS only minimizes the training error, and with as many weights as samples it uses the irrelevant inputs to fit the noise. ARD adds a prior $w_i\sim\mathcal N(0,\lambda_i^{-1})$ with a separate precision $\lambda_i$ per weight, learned from the data. For an irrelevant input $\lambda_i$ becomes very large and the weight goes to 0; for a relevant one it stays small and the weight hardly changes. With 2000 samples the prior matters little and both are equally good.
+
+4. We fit ARD on the training data with standardized inputs and the labels 0 and 1 as targets. It keeps four of the eight inputs, from most to least relevant: \texttt{Glucose}, \texttt{BMI}, \texttt{Pregnancies} and \texttt{DiabetesPedigreeFunction} (Fig.~\ref{fig:a2-ard}). All 10 random training splits also select these four; \texttt{Age} is a borderline case (4 of 10). We then retrain the network of question 2 on them.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.42\textwidth}\includegraphics[width=\linewidth]{figures/a2/a2_ard_diab.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.56\textwidth}\centering\footnotesize\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lcccc}
+\toprule
+Inputs & Val.\ acc. & Test acc. & Recall & AUC \\
+\midrule
+All 8 & 0.767 $\pm$ 0.025 & 0.755 $\pm$ 0.010 & 0.50 & 0.824 \\
+\textbf{4 kept by ARD} & 0.756 $\pm$ 0.028 & \textbf{0.761 $\pm$ 0.006} & 0.50 & 0.822 \\
+4 removed & 0.651 $\pm$ 0.025 & 0.686 $\pm$ 0.012 & 0.46 & 0.730 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Diabetes. Plot: weights of ARD and OLS. Table: the same MLP on different inputs (accuracy over 10 seeds; recall of diabetes and AUC with seed 0).}
+\label{fig:a2-ard}
+\end{figure}
+
+With half of the inputs the MLP is as good as with all of them: the differences are smaller than the variation between seeds. The four removed inputs alone are much worse, so ARD kept the useful information. The smaller model has fewer parameters (61 instead of 101) and does not need \texttt{Insulin} and \texttt{SkinThickness}, which have the most missing values. It still finds only half of the people with diabetes. Two limitations: without standardized inputs ARD removes \texttt{Glucose}, only because of its unit (test accuracy 0.67), and ARD is linear, so it can miss nonlinear effects.
+
+% ----------------------------------------------------------------------
+\subsection{Self-organizing map}
+
+1. We train a $6\times6$ SOM on the two moons (Fig.~\ref{fig:a2-moons}). Before training, the prototypes are random vectors of length 1, so they lie on a circle that has nothing to do with the data, and the grid is tangled. For every sample the closest prototype wins and moves towards it, and its grid neighbors follow, but less. At first the neighborhood is large: the grid unfolds quickly but stays in the middle of the data. As the learning rate and neighborhood shrink, the prototypes spread out over the moons: the mean distance to the winner drops from 0.35 to 0.10.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a2/a2_moons.png}
+\caption{SOM prototypes (orange) and grid on the two moons. Panels 1--4: $\sigma=2$.}
+\label{fig:a2-moons}
+\end{figure}
+
+In the end, dense regions attract more prototypes because they win more often. Some prototypes stay between the moons (7 of 36 win no samples), pulled by their neighbors on both sides. With $\sigma=0.3$ only the winner moves, so the grid stays tangled and a third of the neurons never win. With $\sigma=4$ the grid is too stiff to reach the ends of the moons.
+
+2. The U-matrix gives for every neuron the average distance between its prototype and those of its neighbors. Low values (light) lie inside a cluster and high values (dark) on a border, so it shows the structure of the 4-dimensional Iris data in 2D without labels. In Fig.~\ref{fig:a2-iris}a one dark ridge divides the $8\times8$ map in two. The samples show that one side contains only setosa and the other side versicolor and virginica, without a clear border (4 neurons win samples of both). The U-matrix alone thus suggests 2 clusters, not 3.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a2/a2_iris.png}
+\caption{SOM on Iris. (a) U-matrix with all samples. (b) Best clustering with prototypes (stars) and errors (crosses). (c) Tuned classifier: neuron classes (white: none), test samples.}
+\label{fig:a2-iris}
+\end{figure}
+
+3. For clustering we use a small SOM where every neuron is one cluster. We compare the clusters $C$ with the true species $Y$ using the normalized mutual information,
+$\text{NMI}=2\,I(Y;C)/(H(Y)+H(C))$, from 0 (unrelated) to 1 (the same). Too many clusters are penalized through $H(C)$. We search over the inputs, map shape, neighborhood, $\sigma$ and learning rate.
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Left: best NMI per set of inputs (10 seeds). Right: classification accuracy (10 seeds).}
+\label{tab:a2-som}
+\begin{tabular}{lcc}
+\toprule
+Inputs & SOM & K-means \\
+\midrule
+All 4, in cm & 0.769 $\pm$ 0.014 & 0.758 \\
+All 4, standardized & 0.746 $\pm$ 0.015 & 0.659 \\
+\textbf{Petal only, in cm} & \textbf{0.876 $\pm$ 0.011} & 0.864 \\
+\bottomrule
+\end{tabular}\hfill
+\begin{tabular}{lcc}
+\toprule
+Model & Validation & Test \\
+\midrule
+Logistic regression & 0.958 $\pm$ 0.026 & 0.967 \\
+Baseline SOM & 0.954 $\pm$ 0.035 & 0.960 $\pm$ 0.013 \\
+\textbf{Tuned SOM} & \textbf{0.979 $\pm$ 0.028} & 0.963 $\pm$ 0.010 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The best NMI is \textbf{0.876} on average, with only the petal length and width as inputs (Table~\ref{tab:a2-som}); the best single run reaches 0.901, partly by luck. The few mistakes are between versicolor and virginica (Fig.~\ref{fig:a2-iris}b). The gain comes from the inputs, not from the SOM: the sepal sizes of these species overlap a lot and only add noise. The best shape is always $1\times3$, the true number of classes. We chose this configuration with the labels, so 0.876 is an optimistic value.
+
+4. To classify, we train the SOM without labels and give every neuron the majority class of the training samples it wins. A new sample gets the class of its winning neuron or, if that has no class, of the closest neuron that has one. We tune the map size, neighborhood function, $\sigma$, standardization, learning rate and iterations. The baseline is $7\times7$ with a Gaussian neighborhood; the tuned SOM is $9\times9$ with a triangle neighborhood (both $\sigma=1$), $\eta=0.5$ and 500 iterations.
+
+The neighborhood function matters most: Gaussian, bubble and triangle are equally good on average (0.93), but the Mexican hat is much worse (0.61), because it also pushes prototypes away. Without it, the map size has almost no effect. The tuned SOM makes 1 mistake on the 30 test samples with seed 0, as many as the baseline and logistic regression. However, with $\sigma=1$ the triangle function is 0 for all neurons except the winner, so its neighbors do not move: only 26 of the 81 neurons win training samples (Fig.~\ref{fig:a2-iris}c) and the grid is not ordered. The tuned SOM works like online k-means: fine for classification, but not as a map of the data.

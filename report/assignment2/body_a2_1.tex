@@ -6,7 +6,7 @@
 % ----------------------------------------------------------------------
 \subsection{Time-series prediction}
 
-We use the monthly temperatures of New York and Amsterdam. A NAR model needs consecutive months, so we keep only the data after the last missing value: 1781--2013 for New York (2793 months) and 1752--2013 for Amsterdam (3131 months). Each series is split in time order into 64\% training, 16\% validation and 20\% test data (Fig.~\ref{fig:a2-data}).
+We use the monthly temperatures of New York and Amsterdam. \added{Our NAR uses the previous $p$ months as inputs, so the series must have no missing months.} We therefore keep only the data after the last missing month: 1781--2013 for New York (2793 months) and 1752--2013 for Amsterdam (3131). Each series is split in time order into 64\% training, 16\% validation and 20\% test data (Fig.~\ref{fig:a2-data}).
 
 \begin{figure}[H]
 \centering
@@ -39,7 +39,7 @@ Random forest & 27 & 3.35 $\pm$ 0.04 & 36 & 3.13 $\pm$ 0.03 \\
 \label{fig:a2-lags}\label{tab:a2-val}
 \end{figure}
 
-We tune in three steps. First, the lags with a baseline network (Fig.~\ref{fig:a2-lags}): with only a few lags the forecast fails, and the lowest mean is at 24 lags for New York and 19 for Amsterdam. Second, a grid over the hidden layers, activation and optimizer (Fig.~\ref{fig:a2-grid}): the logistic activation is the best choice for both cities and works best with L-BFGS or Adam. \added{A likely reason is that logistic neurons are bounded and change slowly, so the fed-back errors stay small, while ReLU outputs can keep growing.} SGD is often much worse, as its learning rate was not tuned. Third, the lags again for the three best networks.
+We tune in three steps. First, the lags with a baseline network (Fig.~\ref{fig:a2-lags}): with few lags the forecast fails, and the lowest mean is at 24 lags for New York and 19 for Amsterdam. Second, a grid with \added{all 63 combinations of 7 layer layouts, 3 activations and 3 optimizers (630 networks per city), because these settings affect each other} (Fig.~\ref{fig:a2-grid}): the logistic activation is best for both cities, with L-BFGS or Adam. \added{A likely reason is that logistic neurons are bounded and change slowly, so the fed-back errors stay small, while ReLU outputs can keep growing.} SGD is often much worse, \added{but it only ran with scikit-learn's default learning rate (0.001, constant, momentum 0.9), so this does not show that SGD is worse in general.} Third, the lags again for the three best networks.
 
 \begin{figure}[H]
 \centering
@@ -48,11 +48,11 @@ We tune in three steps. First, the lags with a baseline network (Fig.~\ref{fig:a
 \label{fig:a2-grid}
 \end{figure}
 
-The selected models are 27 lags with 100 hidden neurons for New York and 21 lags with two hidden layers of 50 neurons for Amsterdam, both logistic with L-BFGS. Tuning makes the forecast better and much more reliable (New York: from $4.64\pm1.38$ to $3.34\pm0.04$). The best configurations are very close, so the exact lags and layers matter less than the activation and optimizer.
+The selected models are 27 lags with 100 hidden neurons for New York and 21 lags with two hidden layers of 50 neurons for Amsterdam, both logistic with L-BFGS. Tuning makes the forecast better and more reliable (New York: from $4.64\pm1.38$ to $3.34\pm0.04$). The best configurations are very close, so the exact lags and layers matter less than the activation and optimizer.
 
 However, the MLP only reaches about the level of climatology, and ridge, SVR and random forest do not clearly beat it either (Fig.~\ref{tab:a2-val}). So the regression method is not what limits the forecast: the models learn the yearly cycle, but after the first months they only see their own predictions, so they cannot know if a month far ahead will be warmer or colder than normal.
 
-2. We retrain the selected models on the training and validation data and forecast the test set in two ways: recursively over the whole period, and one step ahead, where the same model gets the real previous months as inputs (Fig.~\ref{fig:a2-test}). These are different tasks: the second uses real test data.
+2. We retrain the selected models on the training and validation data and forecast the test set in two ways: recursively over the whole period, and one step ahead (Fig.~\ref{fig:a2-test}). \added{Both use the same trained network and differ only in the inputs: its own predictions, or the real previous months. A lower one-step-ahead error therefore means more information, not a better model.}
 
 \begin{figure}[H]
 \centering
@@ -78,7 +78,7 @@ MLP, one step ahead & 3.51 & $-0.42$ & \added{3.33} \\
 \label{fig:a2-test}\label{tab:a2-test}
 \end{figure}
 
-The recursive forecast follows the yearly cycle well, but is worse than climatology for both cities (over 10 seeds: $3.88\pm0.18$ and $3.85\pm0.15$). It is 0.7 to 0.9 degrees too cold: the test period is warmer than the years before it, and a model that only sees its own predictions never notices the warming.
+The recursive forecast follows the yearly cycle well, but is worse than climatology in both cities (10 seeds: $3.88\pm0.18$ and $3.85\pm0.15$). It is 0.7 to 0.9 degrees too cold: the test period is warmer than the training period, \added{in line with global warming (New York 10.40 against 9.25~°C, Amsterdam 9.71 against 8.92~°C)}, and a model that only sees its own predictions never notices.
 
 One step ahead, the real inputs show the warmer level and the bias becomes smaller. For New York the model now clearly beats climatology. \added{This gain comes entirely from the smaller bias: without it both have the same error (2.77 and 2.76), so the model still cannot predict unusually warm or cold months.} For Amsterdam it only equals climatology, because the predictions also react to the random variation of the last months, which cancels the gain.
 

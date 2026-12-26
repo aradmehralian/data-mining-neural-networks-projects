@@ -29,12 +29,12 @@ def run(notebook, cells):
 
 
 ard = run("ARD", [1, 4, 6])
-S = run("som", [1, 2, 4, 5, 6, 8, 15, 16, 19, 20, 21, 26, 28])
+S = run("som", [1, 2, 4, 5, 6, 8, 9, 18, 19, 23, 24, 25, 31, 32])
 nb = json.load(open(f"{src}/som.ipynb"))["cells"]
 cell = lambda i: exec("".join(nb[i]["source"]), S)
 S["X_petal"] = S["X_iris"][:, 2:]
-cell(37)
-for i in (43, 44):
+cell(43)
+for i in (49, 50):
     cell(i)
 final = dict(size=9, neighborhood="triangle", sigma=1, standardize=False, learning_rate=0.5, n_iter=500)
 pred, som_final = S["fit_and_classify"](S["X_sub"], S["y_sub"], S["X_test"], seed=0, **final)
@@ -75,7 +75,7 @@ style = {"adam (lr 0.001)": ("Adam", BLUE, "o-"), "lbfgs": ("L-BFGS", ORANGE, "s
          "sgd (lr 0.001)": ("SGD, $\\eta$ = 0.001", "#b9a7f5", "^-"), "sgd (lr 0.01)": ("SGD, $\\eta$ = 0.01", "#8f77ea", "^-"),
          "sgd (lr 0.1)": ("SGD, $\\eta$ = 0.1", "#4a2fb8", "^-")}
 fig, axes = plt.subplots(1, 2, figsize=(160 * MM, 38 * MM), layout="constrained")
-for ax, i, lr, t, lo in [(axes[0], 36, .880, "Ionosphere", .55), (axes[1], 68, .756, "Diabetes", .49)]:
+for ax, i, lr, t, lo in [(axes[0], 41, .880, "Ionosphere", .55), (axes[1], 76, .756, "Diabetes", .49)]:
     for k, v in printed("classification", i).items():
         name, c, m = style[k]
         ax.plot(epochs, v, m, color=c, lw=1.1, ms=2.6, label=name)
@@ -150,7 +150,19 @@ def samples(ax, model, X, y):
         ax.scatter(c, r, s=9, color=cls[i], edgecolor="white", lw=0.4, label=n)
 
 
-fig, axes = plt.subplots(1, 3, figsize=(160 * MM, 43 * MM), layout="constrained", gridspec_kw={"width_ratios": [1.13, 1.1, 1]})
+fig = plt.figure(figsize=(160 * MM, 39 * MM), layout="constrained")
+gs = fig.add_gridspec(2, 4, width_ratios=[1.17, 0.9, 1.05, 1])
+axes = [fig.add_subplot(gs[:, k]) for k in (0, 2, 3)]
+for row, (col, name) in enumerate([(0, "Sepal length (cm)"), (1, "Sepal width (cm)")]):
+    ax = fig.add_subplot(gs[row, 1])
+    bins = np.histogram_bin_edges(X[:, col], "auto")
+    for i in range(3):
+        ax.hist(X[yi == i, col], bins, histtype="stepfilled", color=cls[i], alpha=0.25)
+        ax.hist(X[yi == i, col], bins, histtype="step", color=cls[i], lw=0.9)
+    ax.set_xlabel(name, labelpad=1.5); ax.set_yticks([0, 10, 20]); ax.set_ylim(0, 21); ax.set_ylabel("Flowers", labelpad=2)
+    ax.spines[["top", "right"]].set_visible(False)
+    if row == 0:
+        ax.set_title("(b) Sepal sizes")
 im = axes[0].imshow(S["u_matrix"], cmap="Greys", vmin=0, vmax=1.15)
 samples(axes[0], S["som_iris"], X, yi); axes[0].set_title("(a) U-matrix and samples")
 cb = fig.colorbar(im, ax=axes[0], shrink=0.8, pad=0.02, boundaries=np.linspace(.1, 1, 200), ticks=[.2, .4, .6, .8, 1]); cb.outline.set_linewidth(0.4)
@@ -163,14 +175,14 @@ for k in range(3):
                         edgecolor="black", zorder=2 if cluster_class[k] == i else 3)
 W = S["som_best"].get_weights().reshape(-1, 2)
 axes[1].scatter(*W.T, marker="*", s=70, color="black", edgecolor="white", lw=.5, zorder=4)
-axes[1].set_xlabel("Petal length (cm)"); axes[1].set_ylabel("Petal width (cm)"); axes[1].set_title("(b) 1 × 3 SOM clusters")
+axes[1].set_xlabel("Petal length (cm)"); axes[1].set_ylabel("Petal width (cm)"); axes[1].set_title("(c) 1 × 3 SOM clusters")
 axes[1].grid(color="#e6e6e6", lw=0.4); axes[1].set_axisbelow(True)
 wrong = (cluster_class[c] != yi).sum(); print("flowers in the wrong cluster", wrong, "(5)")
 nc = np.full((9, 9), -1)
 for pos, cnt in som_final.labels_map(S["X_sub"], S["y_sub"]).items():
     nc[pos] = cnt.most_common(1)[0][0]
 axes[2].imshow(nc, cmap=ListedColormap(["white", *cls]), vmin=-1, vmax=2, alpha=0.35)
-samples(axes[2], som_final, S["X_test"], S["y_test"]); axes[2].set_title("(c) SOM classifier")
+samples(axes[2], som_final, S["X_test"], S["y_test"]); axes[2].set_title("(d) SOM classifier")
 for ax in (axes[0], axes[2]):
     ax.set_xticks([]); ax.set_yticks([])
 h, l = axes[2].get_legend_handles_labels()

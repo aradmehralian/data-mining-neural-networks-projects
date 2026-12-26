@@ -22,7 +22,15 @@ BLUE, ORANGE = "#257de0", "#f47230"
 MM = 1 / 25.4
 
 
+def find(text):
+    """The code cell that contains this text, so that added cells do not break the script."""
+    cells = [i for i, c in enumerate(nb) if c["cell_type"] == "code" and text in "".join(c["source"])]
+    assert len(cells) == 1, (text, cells)
+    return cells[0]
+
+
 def image(cell):
+    cell = find(cell)
     data = [o["data"]["image/png"] for o in nb[cell]["outputs"] if "image/png" in o.get("data", {})][0]
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(data))).convert("RGB"))
 
@@ -41,8 +49,8 @@ def save(fig, name):
 
 # --- data, 1840 onwards -------------------------------------------------------
 fig, axes = plt.subplots(1, 2, figsize=(160 * MM, 29 * MM), layout="constrained")
-backdrop(axes[0], image(20), 568, 1957, 34, 521, ((89, 1780), (1846.5, 2000)), ((60, 25), (512, -10)))
-backdrop(axes[1], image(62), 712, 1957, 34, 321, ((139, 1760), (1858, 2000)), ((65.7, 20), (300.3, -5)))
+backdrop(axes[0], image("Monthly Temperature in New York, "), 568, 1957, 34, 521, ((89, 1780), (1846.5, 2000)), ((60, 25), (512, -10)))
+backdrop(axes[1], image("Monthly Temperature in Amsterdam, "), 712, 1957, 34, 521, ((139, 1760), (1858, 2000)), ((86, 20), (484, -5)))
 for ax, t, v, s in [(axes[0], "New York", 1929.9, 1967.2), (axes[1], "Amsterdam", 1919.7, 1961.4)]:
     ax.set_title(t, pad=3); ax.set_ylabel("Temp. (°C)"); ax.set_xticks(range(1840, 2001, 40))
     for x, name in [((1840 + v) / 2, "training"), ((v + s) / 2, "validation"), ((s + 2013) / 2, "test")]:
@@ -52,8 +60,8 @@ save(fig, "a2_data")
 
 # --- test forecasts, first five years -------------------------------------------
 fig, axes = plt.subplots(2, 1, figsize=(86 * MM, 50 * MM), layout="constrained")
-backdrop(axes[0], image(55), 72, 1372, 375, 644, ((90, 1967), (1276, 1972)), ((411, 20), (616, -5)))
-backdrop(axes[1], image(96), 72, 1372, 375, 644, ((267, 1962), (1217, 1966)), ((413, 15), (626, -5)))
+backdrop(axes[0], image("zoom_end_test_ny ="), 72, 1372, 375, 644, ((90, 1967), (1276, 1972)), ((411, 20), (616, -5)))
+backdrop(axes[1], image("zoom_end_test_amsterdam ="), 72, 1372, 375, 644, ((267, 1962), (1217, 1966)), ((413, 15), (626, -5)))
 axes[0].set_xticks(range(1967, 1973)); axes[1].set_xticks(range(1962, 1967))
 for ax, t in zip(axes, ["New York", "Amsterdam"]):
     ax.set_title(t, pad=3); ax.set_ylabel("Temp. (°C)")
@@ -66,6 +74,7 @@ save(fig, "a2_test")
 
 # --- lag sweep (coarse + fine), from the printed tables ---------------------------
 def table(cell):
+    cell = find(cell)
     rows = {}
     for line in "".join(nb[cell]["outputs"][0]["data"]["text/plain"]).splitlines()[2:]:
         lag, mean, std, median, *_ = line.split()
@@ -74,7 +83,7 @@ def table(cell):
 
 
 fig, ax = plt.subplots(figsize=(84 * MM, 43 * MM), layout="constrained")
-for name, cells, clim, c in [("New York", (27, 31), 3.337, BLUE), ("Amsterdam", (68, 72), 3.132, ORANGE)]:
+for name, cells, clim, c in [("New York", ("lag_results_ny = pd", "lag_results_fine_ny = pd"), 3.337, BLUE), ("Amsterdam", ("lag_results_amsterdam = pd", "lag_results_fine_amsterdam = pd"), 3.132, ORANGE)]:
     d = dict(sorted({**table(cells[0]), **table(cells[1])}.items()))
     x = list(d)
     ax.plot(x, [v[0] for v in d.values()], "o-", color=c, lw=1.2, ms=2.6, label=f"{name}, mean")

@@ -106,12 +106,12 @@ In the end, dense regions attract more prototypes because they win more often. S
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/a2/a2_iris.png}
-\caption{SOM on Iris. (a) U-matrix with all samples. (b) Best clustering with prototypes (stars) and errors (crosses). (c) Tuned classifier: neuron classes (white: none), test samples.}
+\caption{SOM on Iris. (a) U-matrix with all samples. \added{(b) Sepal sizes.} (c) Petal clusters, prototypes (stars), errors (crosses). (d) Classifier: neuron classes (white: none), test samples.}
 \label{fig:a2-iris}
 \end{figure}
 
 3. For clustering we use a small SOM where every neuron is one cluster. We compare the clusters $C$ with the true species $Y$ using the normalized mutual information,
-$\text{NMI}=2\,I(Y;C)/(H(Y)+H(C))$, from 0 (unrelated) to 1 (the same). Too many clusters are penalized through $H(C)$. We search over the inputs, map shape, neighborhood, $\sigma$ and learning rate.
+$\text{NMI}=2\,I(Y;C)/(H(Y)+H(C))$, from 0 (unrelated) to 1 (the same). Too many clusters are penalized through $H(C)$. We search over the inputs, map shape, neighborhood, $\sigma$ and learning rate \added{(864 configurations)}.
 
 \begin{table}[H]
 \centering\footnotesize\setlength{\tabcolsep}{4pt}
@@ -121,9 +121,9 @@ $\text{NMI}=2\,I(Y;C)/(H(Y)+H(C))$, from 0 (unrelated) to 1 (the same). Too many
 \toprule
 Inputs & SOM & K-means \\
 \midrule
-All 4, in cm & 0.769 $\pm$ 0.014 & 0.758 \\
-All 4, standardized & 0.746 $\pm$ 0.015 & 0.659 \\
-\textbf{Petal only, in cm} & \textbf{0.876 $\pm$ 0.011} & 0.864 \\
+All 4, in cm & \corrected{0.782 $\pm$ 0.014} & 0.758 \\
+All 4, standardized & \corrected{0.748 $\pm$ 0.012} & 0.659 \\
+\textbf{Petal only, in cm} & \corrected{\textbf{0.877 $\pm$ 0.019}} & 0.864 \\
 \bottomrule
 \end{tabular}\hfill
 \begin{tabular}{lcc}
@@ -137,8 +137,8 @@ Baseline SOM & 0.954 $\pm$ 0.035 & 0.960 $\pm$ 0.013 \\
 \end{tabular}
 \end{table}
 
-The best NMI is \textbf{0.876} on average, with only the petal length and width as inputs (Table~\ref{tab:a2-som}); the best single run reaches 0.901, partly by luck. The few mistakes are between versicolor and virginica (Fig.~\ref{fig:a2-iris}b). The gain comes from the inputs, not from the SOM: the sepal sizes of these species overlap a lot and only add noise. The best shape is always $1\times3$, the true number of classes. We chose this configuration with the labels, so 0.876 is an optimistic value.
+The best NMI is \corrected{\textbf{0.877}} on average, with only the petal sizes as inputs \corrected{and a triangle neighborhood with $\sigma=3$} (Table~\ref{tab:a2-som}); \corrected{a Gaussian one with $\sigma=1$ is equally good ($0.876\pm0.011$, Fig.~\ref{fig:a2-iris}c)}. The best single run reaches 0.901, partly by luck. The few mistakes are between versicolor and virginica. The gain comes from the inputs, not from the SOM: the sepal sizes overlap a lot \added{(Fig.~\ref{fig:a2-iris}b)} and only add noise. The best shape is $1\times3$, the true number of classes\corrected{; only with standardized inputs is $2\times2$ equally good}. We used the labels to choose it, so \corrected{0.877} is optimistic.
 
-4. To classify, we train the SOM without labels and give every neuron the majority class of the training samples it wins. A new sample gets the class of its winning neuron or, if that has no class, of the closest neuron that has one. We tune the map size, neighborhood function, $\sigma$, standardization, learning rate and iterations. The baseline is $7\times7$ with a Gaussian neighborhood; the tuned SOM is $9\times9$ with a triangle neighborhood (both $\sigma=1$), $\eta=0.5$ and 500 iterations.
+4. To classify, we train the SOM without labels and give every neuron the majority class of the training samples it wins. A new sample gets the class of its winning neuron or, if that has no class, of the closest neuron that has one. We tune the map size, neighborhood function, $\sigma$, standardization, learning rate and iterations \added{together (1152 configurations, 10 seeds each)}. The baseline is $7\times7$ with a Gaussian neighborhood; the tuned SOM is $9\times9$ with a triangle neighborhood (both $\sigma=1$), $\eta=0.5$ and 500 iterations.
 
-The neighborhood function matters most: Gaussian, bubble and triangle are equally good on average (0.93), but the Mexican hat is much worse (0.61), because it also pushes prototypes away. Without it, the map size has almost no effect. The tuned SOM makes 1 mistake on the 30 test samples with seed 0, as many as the baseline and logistic regression. However, with $\sigma=1$ the triangle function is 0 for all neurons except the winner, so its neighbors do not move: only 26 of the 81 neurons win training samples (Fig.~\ref{fig:a2-iris}c) and the grid is not ordered. The tuned SOM works like online k-means: fine for classification, but not as a map of the data.
+The neighborhood function matters most: Gaussian, bubble and triangle are equally good on average (0.93), but the Mexican hat is much worse (\added{0.66}), as it also pushes prototypes away. Without it, the map size, \added{learning rate and iterations have little effect (0.92 to 0.94)}. With seed 0 the tuned SOM makes 1 mistake on the 30 test samples, as do the baseline and logistic regression. However, with $\sigma=1$ the triangle function is 0 for all neurons except the winner, so no neighbor moves: only 26 of the 81 neurons win training samples (Fig.~\ref{fig:a2-iris}d) and the grid is not ordered. The tuned SOM works like online k-means: fine for classifying, but not as a map.

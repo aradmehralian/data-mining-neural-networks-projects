@@ -1,0 +1,95 @@
+% ======================================================================
+\clearpage
+\section{Assignment 3: Deep Learning}
+
+% ----------------------------------------------------------------------
+\subsection{Principal component analysis}
+
+PCA projects the centered data on the $q$ eigenvectors of the covariance matrix with the largest eigenvalues. The eigenvalue $\lambda_i$ is the variance along eigenvector $i$, so we lose the sum of the dropped eigenvalues and the reconstruction error is $\text{RMSE}(q)=\sqrt{\frac1p\sum_{i>q}\lambda_i}$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a3/a3_pca.png}
+\caption{PCA error on (a) the Gaussian data \added{(dashed: all $\lambda_i=1$)} and (b) Iris, with the kept variance. (c) Iris on the first two components.}
+\label{fig:a3-pca}
+\end{figure}
+
+1. The dataset has 500 samples of 50 independent inputs with variance 1. The error decreases slowly and steadily, from 1.00 without components to 0 with all 50 (Fig.~\ref{fig:a3-pca}a). There is no elbow and no natural choice for $q$: with half of the components the error is still 0.60, and we need 46 of the 50 to keep 95\% of the variance. The reason is that the true covariance matrix is the identity matrix. Every direction has the same variance, so there is no redundancy to remove and every dropped component loses about 1/50 of the information. With all $\lambda_i=1$ the error is $\sqrt{1-q/p}$, which gets steeper at the end because of the square root. \added{Our curve lies a bit below it: with only 500 samples the estimated eigenvalues are not exactly 1 but vary by chance from 0.48 to 1.72, and PCA keeps the largest ones first.}
+
+2. Iris has 150 flowers and 4 inputs in cm. The error drops from 1.07 to 0.29 with only one component and then decreases much more slowly (Fig.~\ref{fig:a3-pca}b). We choose \textbf{2 components}: they halve the dimension, keep 97.8\% of the variance and let us plot the data (Fig.~\ref{fig:a3-pca}c). One component is also possible (the elbow), but the second still reduces the error by almost half, to 0.16. The third only adds 1.7\% of the variance.
+
+The curves differ because the error only depends on the eigenvalues. They are all similar in the Gaussian data, but in Iris the inputs are strongly correlated \added{(0.96 between petal length and petal width)}, and petal length has a much larger variance (3.10) than the other inputs (0.19 to 0.68). One direction therefore contains most of the variance: the eigenvalues are 4.20, 0.24, 0.08 and 0.02. Even with standardized inputs, 2 components keep 95.8\%, only because of the correlations.
+
+PCA from scikit-learn gives the same errors for every $q$ and the same projections. Only the sign of a component can be opposite, which mirrors the plot. This is not a mistake: if $v$ is an eigenvector, $-v$ is one too, and the reconstruction is the same.
+
+% ----------------------------------------------------------------------
+\subsection{Autoencoders and stacked autoencoders}
+
+We use MNIST with 50\,000 images for training, 10\,000 for validation and 10\,000 for the final test. All errors are the MSE per pixel (values from 0 to 1, no factor $\tfrac12$). Every network is trained with one seed, so small differences are not reliable.
+
+1. \textit{Autoencoder.} The given network has one layer with 64 ReLU neurons (the code) and a sigmoid output layer. After 20 epochs its test MSE is 0.0046: the digits are easy to recognize but a little blurry (Fig.~\ref{fig:a3-recon}), with a code 12 times smaller than the image. We then tune it on the validation set (50 epochs).
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.6\textwidth}\includegraphics[width=\linewidth]{figures/a3/a3_ae.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.39\textwidth}\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcc}
+\toprule
+64 neurons & Val.\ MSE & Dead \\
+\midrule
+1 layer, ReLU (given) & 0.0048 & 9 \\
+1 layer, linear code & 0.0036 & 0 \\
+2 layers, ReLU code & 0.0035 & 19 \\
+\textbf{2 layers, linear code} & \textbf{0.0024} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Plot: validation MSE of the given network for different code sizes. Table: changes with the same code size (dead: code neurons that are 0 for all training images).}
+\label{fig:a3-ae}
+\end{figure}
+
+The \textit{number of neurons} has the largest effect (Fig.~\ref{fig:a3-ae}a). With 8 neurons the images are very blurry and a 4 looks like a 9; with 256 they are almost the same as the original (test MSE 0.0009), but the code is only 3 times smaller than the image. PCA is the best possible \textit{linear} compression, so it is a good reference. From 32 to 256 neurons the autoencoder is better (0.0048 vs.\ 0.0093 with 64), so its nonlinearity is useful. With 8 and 16 neurons it is worse, because 2 and 7 of them are dead; without the ReLU on the code it beats PCA here too (0.034 vs.\ 0.038 and 0.021 vs.\ 0.027). With 512 PCA is almost perfect, but the network stops at a higher error.
+
+The error drops quickly in the first 10 \textit{epochs} and then becomes flat (Fig.~\ref{fig:a3-ae}b). Larger codes need more: after epoch 20 there is little improvement with 64 neurons, but with 256 the error still goes from 0.0012 to 0.0009. The training error stays close, so there is no strong overfitting.
+
+A larger code is the easiest improvement, but the same 64 neurons can also do better (table in Fig.~\ref{fig:a3-ae}). A dead neuron is always 0 and gets no gradient, so it usually cannot recover. With a \textit{linear code} all neurons are used and the error is 25\% lower with the same number of weights. An \textit{extra hidden layer} of 512 ReLU neurons in the encoder and decoder allows a nonlinear compression and helps about as much, but needs almost 9 times more weights. Together they halve the test MSE, from 0.0046 to \textbf{0.0023}, and give sharper images.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/a3/a3_recon.png}
+\caption{Test images. Right: the 784-256-64 stacked autoencoder before and after fine-tuning.}
+\label{fig:a3-recon}
+\end{figure}
+
+2. \textit{Stacked autoencoder.} We fine-tune the given network, 784-256-64-256-784 with sigmoid layers, for 50 epochs from three starting points. In the \textit{given pretraining} all four layers are trained one by one as new autoencoders, and only their encoders are kept. With \textit{reused decoders} only the first two are pretrained, and their own decoders form the second half in reverse order. The third start is random weights, without pretraining.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.43\textwidth}\includegraphics[width=\linewidth]{figures/a3/a3_sae.png}\end{minipage}\hfill
+\begin{minipage}[c]{0.55\textwidth}\centering\footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{lccc}
+\toprule
+ & Before & After & Random \\
+\midrule
+\multicolumn{4}{l}{\textit{784-256-64, test MSE}} \\
+Given pretraining & 0.2238 & 0.0035 & 0.0052 \\
+Reused decoders & 0.0069 & \textbf{0.0033} & 0.0052 \\
+\midrule
+\multicolumn{4}{l}{\textit{Reused decoders, validation MSE}} \\
+784-256-32 & 0.0155 & 0.0067 & 0.0074 \\
+784-256-64 (given) & 0.0072 & 0.0035 & 0.0053 \\
+784-512-64 & 0.0067 & 0.0031 & 0.0043 \\
+784-512-256-64 & 0.0080 & 0.0031 & 0.0091 \\
+\textbf{784-512-256} & \textbf{0.0021} & \textbf{0.0012} & \textbf{0.0030} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\caption{Plot: validation MSE during the fine-tuning. Table: MSE before and after it, and after the same training from random weights (Random).}
+\label{fig:a3-sae}
+\end{figure}
+
+\textit{Before fine-tuning}, the given pretraining only gives noise (Fig.~\ref{fig:a3-recon}), even worse than always predicting the average image (0.067). Every layer only learns to keep the information of its own input, and nothing tells the last layer that its output must look like the image. With the reused decoders the digits are already clear.
+
+\textit{Fine-tuning} turns this noise into good images. For the reused decoders it halves the error (0.0069 to 0.0033) and the images become a little sharper. In the pretraining every layer only learns its own task, so the errors add up; in the fine-tuning all layers are trained together for the real goal and can correct each other. The pretraining is still useful: without it the training is slower and ends at 0.0052, although it was still improving. It matters most for the deepest network (0.0031 vs.\ 0.0091), possibly because gradients become small when they go back through many sigmoid layers.
+
+A different \textit{architecture} can indeed give a better result. The code size is again the most important: with 256 neurons the test MSE is 0.0012, but with 4 times less compression. With 64 neurons a larger hidden layer helps a little (0.0029) and a third layer adds nothing. With this code size the stacked autoencoder is better than the given autoencoder of question 1 (0.0033 vs.\ 0.0046), but worse than the improved one (0.0023, \added{vs.\ 0.0029 with the same layer sizes}), which needs no pretraining. The choice of activation function is thus at least as important as the pretraining.

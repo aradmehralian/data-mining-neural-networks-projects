@@ -1,0 +1,98 @@
+
+% ----------------------------------------------------------------------
+\subsection{Convolutional neural networks}\label{sec:a3-cnn}
+
+1. \textit{Toy example.} Every row of the Toeplitz matrix $A$ is the kernel, moved one position to the right:
+\[
+A=\begin{bmatrix}1&0&1&0&0&0\\0&1&0&1&0&0\\0&0&1&0&1&0\\0&0&0&1&0&1\end{bmatrix},\qquad
+y=Ax=\begin{bmatrix}6\\6\\7\\8\end{bmatrix},\qquad
+A^\top y=\begin{bmatrix}6&6&13&14&7&8\end{bmatrix}^\top .
+\]
+So $A^\top y$ has the right size but not the values of $x=[2,5,4,1,3,7]^\top$. The transpose is not the inverse: $A^\top y=A^\top Ax$ is only $x$ if $A^\top A=I$. No other matrix can recover every $x$ either, because $A$ maps 6 numbers to 4 \corrected{(its rank is 4, less than the 6 unknowns)}, so many inputs give the same $y$. Multiplying with $A^\top$ is exactly the transposed convolution: it spreads every $y_i$ over the positions it came from. In a network its kernel is learned, so it is a useful way to upsample, but not a real deconvolution.
+
+2. \textit{CNN on MNIST.} The given network has 4 convolutional layers (16, 32, 64 and 64 channels, stride 2, batch normalization, ReLU) and two fully connected (FC) layers. We change one part at a time and train every network for 10 epochs with 3 seeds.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a3/a3_cnn.png}
+\caption{Validation accuracy of the CNNs (mean $\pm$ std of 3 seeds) and number of parameters (gray). Orange: the given network.}
+\label{fig:a3-cnn}
+\end{figure}
+
+The \textit{number of layers} has the largest effect (Fig.~\ref{fig:a3-cnn}a): later layers combine simple features such as edges into parts of a digit. One layer is not better than an MLP, and after 3 layers the accuracy stops increasing. Deeper networks even have fewer parameters, because every layer halves the image and most weights are in the first FC layer. With fewer \textit{channels} the accuracy drops slowly: 10k parameters still beat the MLP with 80k, which shows the advantage of parameter sharing. More channels, larger \textit{kernels}, max pooling instead of stride, dropout and a ReLU between the FC layers each help a little, and removing batch normalization changes almost nothing, but these differences are about as large as the variation between seeds.
+
+Only the combination is clearly better: max pooling, twice the channels, and the ReLU with dropout. Its test accuracy is \textbf{0.9927 $\pm$ 0.0005}, against 0.9858 $\pm$ 0.0016 for the given network and 0.9742 $\pm$ 0.0012 for the MLP, so it makes half as many mistakes as the given one (73 instead of 142). Almost all networks reach a training accuracy above 0.99, so making them only larger does not help much.
+
+3. \textit{ResNet-18 on CIFAR-10.} The pre-trained network has a test accuracy of \textbf{95.24\%}: 476 mistakes on 10\,000 images. They occur in all classes, but not equally often (Fig.~\ref{fig:a3-resnet}a): cat (100 of 1000) and dog (94) are the hardest and automobile (15) is the easiest.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a3/a3_resnet.png}
+\caption{ResNet-18 on the CIFAR-10 test set (1000 images per class).}
+\label{fig:a3-resnet}
+\end{figure}
+
+Mostly similar classes are confused: cat/dog gives 25\% of all mistakes, automobile/truck 8\% and airplane/ship 6\% (probably because both often have a large blue or gray background). In total, 86\% of the mistakes stay within the animals or within the vehicles. Typical failure cases (Fig.~\ref{fig:a3-resnet}b) have an unusual pose (a cat on its back), an unusual background (a boat on grass) or show only a part of the object. One label even seems wrong: the ``cat'' predicted as a frog looks like a frog. The network is less certain when it is wrong (median probability 0.83 vs.\ 1.00), and in 73\% of the mistakes its second choice is correct. Still, 190 of the 476 mistakes have a probability above 0.9, so it is often overconfident.
+
+% ----------------------------------------------------------------------
+\subsection{Self-attention and transformers}
+
+1. \textit{Self-attention.} The input is a sequence of $N$ items of dimension $d$. In PyTorch there is also a batch dimension in front, and every sequence in the batch is computed separately.
+
+\begin{table}[H]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Dimensions in self-attention. The PyTorch example has a batch of 32 sequences.}
+\label{tab:a3-att}
+\begin{tabular}{lcccccc}
+\toprule
+ & Input $X$ & $Q=XW_q$ & $K=XW_k$ & $V=XW_v$ & $A=\text{softmax}(QK^\top\!/\sqrt{d_k})$ & Output $AV$ \\
+\midrule
+General & $N\times d$ & $N\times d_q$ & $N\times d_k$ & $N\times d_v$ & $N\times N$ & $N\times d_v$ \\
+NumPy & $32\times256$ & $32\times256$ & $32\times256$ & $32\times256$ & $32\times32$ & $32\times256$ \\
+PyTorch & $32\times20\times128$ & $32\times20\times64$ & $32\times20\times64$ & $32\times20\times32$ & $32\times20\times20$ & $32\times20\times32$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every score is the inner product of a query and a key, so $d_q=d_k$ is required, and this dimension disappears in the scores. These are always $N\times N$, one for every pair of items, so the cost grows with $N^2$. Every row of $A$ sums to 1, so every output is a weighted average of the values: it has the length $N$ of the input and the dimension $d_v$, which can be chosen freely. With $h$ heads usually $d_k=d_v=d/h$, and the concatenated outputs have dimension $d$ again. The factor $1/\sqrt{d_k}$ keeps the variance of the scores near 1. Without it the softmax gives almost all weight to one item and its gradient is almost 0. The NumPy example shows this effect: its random weights are too large (variance 1), so the largest score of a row is 1.00 on average; with variance $1/d$ it is 0.17. With the same weights, both implementations give the same output.
+
+2. \textit{Vision Transformer on MNIST.} The image is cut into 16 patches of $7\times7$ pixels, and every patch becomes a token of size \texttt{dim}. A learned class token, used for the prediction, and a position embedding are added. The given network reaches a test accuracy of 98.43\% after 20 epochs on all 60\,000 training images; its test loss is flat after about 5 epochs while the training loss keeps decreasing. We then change one setting at a time (50\,000 training images, 10 epochs, 3 seeds).
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.57\textwidth}\centering\footnotesize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{0.88}
+\begin{tabular}{lrcc}
+\toprule
+Architecture & Param. & Train & Validation \\
+\midrule
+Given (64, 6, 8, 128) & 214k & 0.993 & 0.9791 $\pm$ 0.0028 \\
+\texttt{dim} 16 & 37k & 0.975 & 0.9666 $\pm$ 0.0007 \\
+\texttt{dim} 128 & 622k & 0.992 & 0.9765 $\pm$ 0.0021 \\
+\texttt{depth} 1 & 47k & 0.978 & 0.9677 $\pm$ 0.0031 \\
+\textbf{\texttt{depth} 12} & 413k & 0.995 & \textbf{0.9803 $\pm$ 0.0004} \\
+\texttt{heads} 1 & 214k & 0.988 & 0.9752 $\pm$ 0.0036 \\
+\texttt{heads} 16 & 214k & 0.994 & 0.9786 $\pm$ 0.0013 \\
+\texttt{mlp\_dim} 32 & 132k & 0.994 & 0.9785 $\pm$ 0.0006 \\
+\texttt{mlp\_dim} 512 & 540k & 0.992 & 0.9786 $\pm$ 0.0012 \\
+Patches of $4\times4$ & 214k & 0.991 & 0.9766 $\pm$ 0.0032 \\
+Small (32, 2, 4, 64) & 22k & 0.976 & 0.9665 $\pm$ 0.0024 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.42\textwidth}\includegraphics[width=\linewidth]{figures/a3/a3_vit.png}\end{minipage}
+\caption{Table: accuracy of the ViTs (\texttt{dim}, \texttt{depth}, \texttt{heads}, \texttt{mlp\_dim}). Plot: fewer training images.}
+\label{fig:a3-vit}
+\end{figure}
+
+\texttt{dim} and \texttt{depth} matter most: with \texttt{dim} 16 or 1 block both the training and the validation accuracy are more than 0.01 lower, so these networks underfit. Larger networks hardly help: 12 blocks are the best (test accuracy \textbf{0.9808 $\pm$ 0.0007} vs.\ 0.9776 $\pm$ 0.0024 for the given and 0.9672 $\pm$ 0.0037 for the small network), but on the validation set the gain is smaller than the variation between seeds. The number of heads does not change the parameters; one head seems a little worse. \texttt{mlp\_dim} has almost no effect, and smaller patches only make the sequence 3 times longer.
+
+The ViT \textit{overfits easily on small datasets} (plot in Fig.~\ref{fig:a3-vit}). With 1000 images both networks learn all training images by heart, but the validation accuracy is only 0.896 (given) and 0.855 (small). A smaller network does not solve this; more data does. The given CNN of Section~\ref{sec:a3-cnn} has a higher test accuracy (0.9858 vs.\ 0.9776) with 3 times fewer parameters. A possible reason is that a convolution already uses the structure of an image (neighboring pixels, the same kernel everywhere), while a ViT must learn this from the data.
+
+Fig.~\ref{fig:a3-attention} shows where the ViT looks: at a few patches on the digit or just next to it, and hardly at the rest of the background.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/a3/a3_attention.png}
+\caption{Attention of the class token in the last layer ($4\times4$ patches; yellow: high).}
+\label{fig:a3-attention}
+\end{figure}
